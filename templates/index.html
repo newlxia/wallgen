@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WallGen Pro - AI壁纸生成器</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg: #0a0a12;
+            --card: #12121e;
+            --card2: #1a1a2e;
+            --accent: #7c3aed;
+            --accent2: #a78bfa;
+            --gold: #f59e0b;
+            --text: #f1f5f9;
+            --muted: #64748b;
+            --border: #1e293b;
+            --success: #10b981;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        /* 背景星空 */
+        .bg-stars {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 0; overflow: hidden;
+        }
+        .bg-stars::before, .bg-stars::after {
+            content: '';
+            position: absolute; width: 200%; height: 200%;
+            background-image:
+                radial-gradient(1px 1px at 20px 30px, white, transparent),
+                radial-gradient(1px 1px at 40px 70px, rgba(255,255,255,0.8), transparent),
+                radial-gradient(1px 1px at 90px 40px, rgba(255,255,255,0.6), transparent),
+                radial-gradient(1px 1px at 130px 80px, white, transparent),
+                radial-gradient(1px 1px at 160px 30px, rgba(255,255,255,0.7), transparent);
+            background-repeat: repeat;
+            background-size: 200px 200px;
+            animation: stars 80s linear infinite;
+        }
+        @keyframes stars {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(-50%); }
+        }
+        /* 渐变背景 */
+        .gradient-bg {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background:
+                radial-gradient(ellipse at 20% 20%, rgba(124,58,237,0.15) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(167,139,250,0.1) 0%, transparent 50%),
+                var(--bg);
+            z-index: 0;
+        }
+        .container { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 24px 16px 80px; }
+
+        /* 头部 */
+        .header { text-align: center; padding: 40px 0 32px; }
+        .logo { font-size: 28px; font-weight: 700; letter-spacing: -1px; margin-bottom: 8px; }
+        .logo span { color: var(--accent2); }
+        .tagline { color: var(--muted); font-size: 15px; }
+        .tag { display: inline-block; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: white; padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; margin-top: 12px; }
+
+        /* 会员卡片 */
+        .member-banner {
+            background: linear-gradient(135deg, #1a0a2e, #2d1060);
+            border: 1px solid rgba(124,58,237,0.4);
+            border-radius: 16px; padding: 20px 24px;
+            margin-bottom: 24px;
+            display: none;
+        }
+        .member-banner.show { display: block; }
+        .member-banner h3 { color: var(--gold); font-size: 16px; margin-bottom: 8px; }
+        .member-banner p { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+        .member-input-row { display: flex; gap: 10px; }
+        .member-input-row input {
+            flex: 1; background: rgba(255,255,255,0.08); border: 1px solid var(--border);
+            border-radius: 10px; padding: 10px 14px; color: var(--text); font-size: 14px;
+            outline: none;
+        }
+        .member-input-row input:focus { border-color: var(--accent); }
+        .btn-activate {
+            background: var(--gold); color: #000; border: none;
+            border-radius: 10px; padding: 10px 20px; font-weight: 700; font-size: 14px;
+            cursor: pointer; white-space: nowrap;
+        }
+        .btn-activate:hover { background: #fbbf24; }
+
+        /* 每日次数 */
+        .quota-card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 16px; padding: 18px 24px; margin-bottom: 24px;
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .quota-info h4 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+        .quota-info p { color: var(--muted); font-size: 12px; }
+        .quota-badge {
+            background: var(--card2); border: 1px solid var(--border);
+            border-radius: 12px; padding: 10px 18px; text-align: center;
+        }
+        .quota-badge .num { font-size: 24px; font-weight: 700; color: var(--accent2); }
+        .quota-badge .denom { font-size: 12px; color: var(--muted); }
+        .quota-badge.member .num { color: var(--gold); }
+
+        /* 输入区 */
+        .input-card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 20px; padding: 24px; margin-bottom: 24px;
+            transition: border-color 0.3s;
+        }
+        .input-card:focus-within { border-color: var(--accent); }
+        .input-label { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 12px; display: block; }
+        .prompt-input {
+            width: 100%; background: transparent; border: none; outline: none;
+            color: var(--text); font-size: 16px; line-height: 1.6;
+            resize: none; min-height: 80px;
+        }
+        .prompt-input::placeholder { color: var(--muted); }
+
+        /* 格式切换 */
+        .format-row { display: flex; gap: 10px; margin: 16px 0 20px; }
+        .format-btn {
+            flex: 1; background: var(--card2); border: 2px solid var(--border);
+            border-radius: 12px; padding: 12px; text-align: center; cursor: pointer;
+            transition: all 0.2s; user-select: none;
+        }
+        .format-btn.active { border-color: var(--accent); background: rgba(124,58,237,0.15); }
+        .format-btn .icon { font-size: 24px; margin-bottom: 4px; }
+        .format-btn .label { font-size: 12px; color: var(--muted); }
+        .format-btn.active .label { color: var(--accent2); }
+
+        /* 生成按钮 */
+        .generate-btn {
+            width: 100%; background: linear-gradient(135deg, var(--accent), #5b21b6);
+            border: none; border-radius: 14px; padding: 16px;
+            color: white; font-size: 16px; font-weight: 700;
+            cursor: pointer; transition: all 0.3s;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .generate-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(124,58,237,0.4); }
+        .generate-btn:active { transform: translateY(0); }
+        .generate-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+        .generate-btn .spinner {
+            width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: white; border-radius: 50%;
+            animation: spin 0.8s linear infinite; display: none;
+        }
+        .generate-btn.loading .spinner { display: block; }
+        .generate-btn.loading .btn-text { display: none; }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* 升级提示 */
+        .upgrade-toast {
+            position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
+            background: var(--card2); border: 1px solid var(--accent);
+            border-radius: 12px; padding: 14px 20px;
+            display: none; align-items: center; gap: 12px;
+            z-index: 100; max-width: calc(100vw - 32px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+        .upgrade-toast.show { display: flex; }
+        .upgrade-toast .ut-text { font-size: 14px; }
+        .upgrade-toast .ut-btn {
+            background: var(--gold); color: #000; border: none;
+            border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 700;
+            cursor: pointer; white-space: nowrap;
+        }
+
+        /* 示例区 */
+        .examples-section { margin-bottom: 24px; }
+        .section-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px; }
+        .examples-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+        .example-tag {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 20px; padding: 6px 14px; font-size: 12px;
+            color: var(--muted); cursor: pointer;
+            transition: all 0.2s;
+        }
+        .example-tag:hover { border-color: var(--accent); color: var(--accent2); }
+
+        /* 成果展示区 */
+        .result-section { margin-bottom: 24px; }
+        .result-card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 20px; overflow: hidden;
+        }
+        .result-img {
+            width: 100%; aspect-ratio: 9/16;
+            object-fit: cover; display: block;
+            background: var(--card2);
+        }
+        .result-img.landscape { aspect-ratio: 16/9; }
+        .result-placeholder {
+            width: 100%; aspect-ratio: 9/16;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            color: var(--muted); font-size: 14px; gap: 12px;
+            background: var(--card2); min-height: 300px;
+        }
+        .result-placeholder .ph-icon { font-size: 48px; opacity: 0.5; }
+        .result-actions {
+            display: flex; gap: 10px; padding: 16px;
+        }
+        .action-btn {
+            flex: 1; background: var(--card2); border: 1px solid var(--border);
+            border-radius: 12px; padding: 12px; text-align: center;
+            color: var(--text); font-size: 14px; font-weight: 600;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .action-btn:hover { border-color: var(--accent); color: var(--accent2); }
+        .action-btn.primary {
+            background: linear-gradient(135deg, var(--accent), #5b21b6);
+            border: none; color: white;
+        }
+        .action-btn.primary:hover { transform: translateY(-1px); }
+
+        /* 历史记录 */
+        .history-section { margin-bottom: 24px; }
+        .history-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+        .history-scroll::-webkit-scrollbar { display: none; }
+        .history-item {
+            flex-shrink: 0; width: 90px; height: 120px;
+            border-radius: 12px; overflow: hidden;
+            border: 2px solid transparent; cursor: pointer; transition: all 0.2s;
+            position: relative;
+        }
+        .history-item:hover { border-color: var(--accent); }
+        .history-item img { width: 100%; height: 100%; object-fit: cover; }
+        .history-item .del {
+            position: absolute; top: 4px; right: 4px;
+            width: 20px; height: 20px; background: rgba(0,0,0,0.7);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 10px; color: white; opacity: 0; transition: opacity 0.2s;
+        }
+        .history-item:hover .del { opacity: 1; }
+        .history-empty { text-align: center; padding: 20px; color: var(--muted); font-size: 13px; }
+
+        /* 底部 */
+        .footer { text-align: center; padding: 24px; color: var(--muted); font-size: 12px; }
+        .footer a { color: var(--accent2); text-decoration: none; }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: var(--card2); border: 1px solid var(--border);
+            border-radius: 12px; padding: 12px 24px;
+            font-size: 14px; z-index: 1000;
+            opacity: 0; transition: opacity 0.3s; pointer-events: none;
+        }
+        .toast.show { opacity: 1; }
+        .toast.error { border-color: #ef4444; color: #fca5a5; }
+        .toast.success { border-color: var(--success); color: #6ee7b7; }
+
+        /* 付费墙提示 */
+        .paywall-hint {
+            background: linear-gradient(135deg, #1a0a2e, #2d1060);
+            border: 1px solid rgba(245,158,11,0.3);
+            border-radius: 16px; padding: 24px; margin-bottom: 24px;
+            text-align: center;
+        }
+        .paywall-hint h3 { color: var(--gold); font-size: 18px; margin-bottom: 8px; }
+        .paywall-hint p { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+        .paywall-price { font-size: 32px; font-weight: 700; color: var(--gold); margin-bottom: 16px; }
+        .paywall-price small { font-size: 14px; color: var(--muted); font-weight: 400; }
+        .paywall-features { list-style: none; text-align: left; margin-bottom: 20px; }
+        .paywall-features li { padding: 8px 0; font-size: 14px; color: var(--text); display: flex; align-items: center; gap: 10px; }
+        .paywall-features li::before { content: '✓'; color: var(--success); font-weight: 700; }
+        .paywall-btn {
+            width: 100%; background: var(--gold); color: #000;
+            border: none; border-radius: 12px; padding: 14px;
+            font-size: 16px; font-weight: 700; cursor: pointer;
+        }
+        .paywall-btn:hover { background: #fbbf24; }
+
+        @media (max-width: 480px) {
+            .header { padding: 24px 0 20px; }
+            .logo { font-size: 24px; }
+        }
+    </style>
+</head>
+<body>
+<div class="gradient-bg"></div>
+<div class="bg-stars"></div>
+
+<div class="container">
+    <!-- 头部 -->
+    <div class="header">
+        <div class="logo">Wall<span>Gen</span> Pro</div>
+        <div class="tagline">用文字创造无限壁纸</div>
+        <div class="tag">AI-powered</div>
+    </div>
+
+    <!-- 会员激活区 -->
+    <div class="member-banner" id="memberBanner">
+        <h3>🌟 解锁无限生成</h3>
+        <p>输入激活码，立即成为会员，每日生成次数无限制</p>
+        <div class="member-input-row">
+            <input type="text" id="memberCode" placeholder="输入激活码..." />
+            <button class="btn-activate" onclick="activateMember()">激活</button>
+        </div>
+    </div>
+
+    <!-- 每日次数 -->
+    <div class="quota-card">
+        <div class="quota-info">
+            <h4>今日剩余次数</h4>
+            <p>每天免费<span id="quotaLimit">3</span>次 · 会员无限</p>
+        </div>
+        <div class="quota-badge" id="quotaBadge">
+            <div class="num" id="quotaNum">0</div>
+            <div class="denom" id="quotaDenom">/ 3</div>
+        </div>
+    </div>
+
+    <!-- 输入区 -->
+    <div class="input-card">
+        <label class="input-label">描述你想要什么样的壁纸</label>
+        <textarea class="prompt-input" id="promptInput" rows="3" placeholder="例如：赛博朋克城市霓虹灯，未来科技感，紫色蓝色调，适合手机壁纸"></textarea>
+
+        <!-- 格式 -->
+        <div class="format-row">
+            <div class="format-btn active" data-format="portrait" onclick="setFormat('portrait')">
+                <div class="icon">📱</div>
+                <div class="label">竖版 · 9:16</div>
+            </div>
+            <div class="format-btn" data-format="landscape" onclick="setFormat('landscape')">
+                <div class="icon">🖥️</div>
+                <div class="label">横版 · 16:9</div>
+            </div>
+        </div>
+
+        <button class="generate-btn" id="generateBtn" onclick="generate()">
+            <div class="spinner"></div>
+            <span class="btn-text">✨ 生成壁纸</span>
+        </button>
+    </div>
+
+    <!-- 示例 -->
+    <div class="examples-section">
+        <div class="section-title">试试这些</div>
+        <div class="examples-grid" id="examplesGrid"></div>
+    </div>
+
+    <!-- 成果展示 -->
+    <div class="result-section">
+        <div class="result-card" id="resultCard">
+            <div class="result-placeholder" id="resultPlaceholder">
+                <div class="ph-icon">🎨</div>
+                <div>你的壁纸将出现在这里</div>
+            </div>
+            <img class="result-img" id="resultImg" style="display:none" alt="生成的壁纸" />
+            <div class="result-actions" id="resultActions" style="display:none">
+                <button class="action-btn" onclick="saveImage()">💾 保存</button>
+                <button class="action-btn primary" onclick="downloadImage()">⬇️ 下载</button>
+                <button class="action-btn" onclick="shareImage()">🔗 分享</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 历史记录 -->
+    <div class="history-section">
+        <div class="section-title">历史记录</div>
+        <div class="history-scroll" id="historyScroll">
+            <div class="history-empty" id="historyEmpty">暂无记录</div>
+        </div>
+    </div>
+
+    <!-- 付费墙 -->
+    <div class="paywall-hint" id="paywallHint" style="display:none">
+        <h3>🔥 次数用完了？升级会员</h3>
+        <p>每天免费3次根本不够用？成为会员无限使用！</p>
+        <div class="paywall-price">¥19<span>/月</span></div>
+        <ul class="paywall-features">
+            <li>无限次AI壁纸生成</li>
+            <li>竖版横版任意切换</li>
+            <li>高清原图下载</li>
+            <li>专属客服支持</li>
+        </ul>
+        <button class="paywall-btn" onclick="showUpgrade()">立即升级会员</button>
+    </div>
+
+    <div class="footer">
+        <p>WallGen Pro · AI壁纸生成器</p>
+        <p style="margin-top:4px; opacity:0.5">生成内容仅供个人使用</p>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- 升级弹窗 -->
+<div class="upgrade-toast" id="upgradeToast">
+    <div class="ut-text">次数用完，升级无限使用</div>
+    <button class="ut-btn" onclick="showUpgrade()">升级</button>
+    <button class="ut-btn" onclick="document.getElementById('upgradeToast').classList.remove('show')" style="background:#333;color:#fff;">关闭</button>
+</div>
+
+<script>
+    // 状态
+    let currentFormat = 'portrait';
+    let currentImage = null;
+    let currentImageData = null;
+    let isMember = false;
+    let dailyLimit = 3;
+    let dailyUsed = 0;
+    let history = JSON.parse(localStorage.getItem('wallgen_history') || '[]');
+
+    // 示例
+    const EXAMPLES = [
+        "Cyberpunk neon city night rain",
+        "Japanese anime girl cherry blossoms",
+        "Space galaxy purple blue stars",
+        "Mountain sunrise mist golden light",
+        "Neon Tokyo street cyberpunk rain",
+        "Glowing crystals cave magical blue",
+        "Ocean sunset dolphins orange sky",
+        "Aurora borealis snowy mountains",
+        "Fantasy castle floating island clouds",
+        "Autumn forest path golden light"
+    ];
+
+    function init() {
+        // 加载示例
+        const grid = document.getElementById('examplesGrid');
+        EXAMPLES.forEach(ex => {
+            const btn = document.createElement('button');
+            btn.className = 'example-tag';
+            btn.textContent = ex;
+            btn.onclick = () => {
+                document.getElementById('promptInput').value = ex;
+                generate();
+            };
+            grid.appendChild(btn);
+        });
+        renderHistory();
+    }
+
+    function setFormat(fmt) {
+        currentFormat = fmt;
+        document.querySelectorAll('.format-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.format === fmt);
+        });
+    }
+
+    function showToast(msg, type='success') {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.className = 'toast ' + type + ' show';
+        setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    async function generate() {
+        const prompt = document.getElementById('promptInput').value.trim();
+        if (!prompt) { showToast('请输入描述文字', 'error'); return; }
+
+        const btn = document.getElementById('generateBtn');
+        btn.classList.add('loading');
+        btn.disabled = true;
+
+        // 非会员且次数用完
+        if (!isMember && dailyUsed >= dailyLimit) {
+            document.getElementById('paywallHint').style.display = 'block';
+            document.getElementById('upgradeToast').classList.add('show');
+            btn.classList.remove('loading');
+            btn.disabled = false;
+            return;
+        }
+
+        try {
+            const endpoint = currentFormat === 'landscape' ? '/generate_landscape' : '/generate';
+            const resp = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt })
+            });
+            const data = await resp.json();
+
+            if (!data.success) {
+                showToast(data.error, 'error');
+                if (data.code === 'LIMIT_EXCEEDED') {
+                    document.getElementById('paywallHint').style.display = 'block';
+                    document.getElementById('upgradeToast').classList.add('show');
+                }
+                btn.classList.remove('loading');
+                btn.disabled = false;
+                return;
+            }
+
+            // 更新状态
+            dailyUsed = data.daily_used;
+            isMember = data.is_member;
+            updateQuota();
+
+            // 显示图片
+            const img = document.getElementById('resultImg');
+            img.src = data.image;
+            img.className = 'result-img' + (currentFormat === 'landscape' ? ' landscape' : '');
+            img.style.display = 'block';
+            document.getElementById('resultPlaceholder').style.display = 'none';
+            document.getElementById('resultActions').style.display = 'flex';
+            currentImageData = data.image;
+            currentImage = prompt;
+
+            // 加入历史
+            addToHistory(data.image, prompt);
+            showToast('生成成功！✨', 'success');
+
+        } catch (e) {
+            showToast('生成失败，请检查网络', 'error');
+        }
+
+        btn.classList.remove('loading');
+        btn.disabled = false;
+    }
+
+    function updateQuota() {
+        document.getElementById('quotaNum').textContent = isMember ? '∞' : (dailyLimit - dailyUsed);
+        document.getElementById('quotaDenom').textContent = isMember ? '/月' : `/ ${dailyLimit}`;
+        document.getElementById('quotaBadge').classList.toggle('member', isMember);
+        if (isMember) {
+            document.getElementById('memberBanner').classList.add('show');
+        }
+    }
+
+    async function activateMember() {
+        const code = document.getElementById('memberCode').value.trim();
+        if (!code) { showToast('请输入激活码', 'error'); return; }
+        try {
+            const resp = await fetch('/activate_member', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                isMember = true;
+                dailyUsed = 0;
+                updateQuota();
+                document.getElementById('memberBanner').classList.add('show');
+                showToast('会员已激活！无限次生成 🌟', 'success');
+            } else {
+                showToast(data.error || '激活失败', 'error');
+            }
+        } catch(e) { showToast('激活失败', 'error'); }
+    }
+
+    function saveImage() {
+        if (!currentImageData) return;
+        try {
+            const ls = JSON.parse(localStorage.getItem('wallgen_history') || '[]');
+            ls.unshift({ image: currentImageData, prompt: currentImage, time: Date.now() });
+            if (ls.length > 20) ls.pop();
+            localStorage.setItem('wallgen_history', JSON.stringify(ls));
+            renderHistory();
+            showToast('已保存到历史记录', 'success');
+        } catch(e) { showToast('保存失败', 'error'); }
+    }
+
+    function downloadImage() {
+        if (!currentImageData) return;
+        const a = document.createElement('a');
+        a.href = currentImageData;
+        a.download = 'wallgen_' + Date.now() + '.png';
+        a.click();
+        showToast('开始下载...', 'success');
+    }
+
+    function shareImage() {
+        if (!currentImageData) return;
+        if (navigator.share) {
+            fetch(currentImageData)
+                .then(r => r.blob())
+                .then(blob => {
+                    const file = new File([blob], 'wallgen.png', { type: 'image/png' });
+                    navigator.share({ files: [file], title: 'WallGen Pro 壁纸', text: currentImage });
+                });
+        } else {
+            navigator.clipboard.writeText(currentImage).then(() => {
+                showToast('描述已复制，快去分享吧！', 'success');
+            });
+        }
+    }
+
+    function addToHistory(image, prompt) {
+        const ls = JSON.parse(localStorage.getItem('wallgen_history') || '[]');
+        ls.unshift({ image, prompt, time: Date.now() });
+        if (ls.length > 20) ls.pop();
+        localStorage.setItem('wallgen_history', JSON.stringify(ls));
+        renderHistory();
+    }
+
+    function renderHistory() {
+        const ls = JSON.parse(localStorage.getItem('wallgen_history') || '[]');
+        const scroll = document.getElementById('historyScroll');
+        scroll.innerHTML = '';
+        if (ls.length === 0) {
+            scroll.innerHTML = '<div class="history-empty">暂无记录</div>';
+            return;
+        }
+        ls.slice(0, 20).forEach((item, i) => {
+            const div = document.createElement('div');
+            div.className = 'history-item';
+            div.innerHTML = `<img src="${item.image}" alt="历史${i+1}" />`;
+            div.onclick = () => {
+                document.getElementById('resultImg').src = item.image;
+                document.getElementById('resultImg').style.display = 'block';
+                document.getElementById('resultPlaceholder').style.display = 'none';
+                document.getElementById('resultActions').style.display = 'flex';
+                currentImageData = item.image;
+                currentImage = item.prompt;
+            };
+            scroll.appendChild(div);
+        });
+    }
+
+    function showUpgrade() {
+        document.getElementById('memberBanner').classList.add('show');
+        document.getElementById('upgradeToast').classList.remove('show');
+        document.getElementById('memberCode').focus();
+    }
+
+    // 初始化
+    init();
+</script>
+</body>
+</html>
